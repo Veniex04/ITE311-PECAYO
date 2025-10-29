@@ -130,6 +130,26 @@
 
         <?php $logged = session()->get('isLoggedIn'); ?>
         <?php if ($logged): ?>
+          <!-- Notifications Dropdown -->
+          <li class="nav-item dropdown">
+            <a class="nav-link position-relative" href="#" role="button" data-bs-toggle="dropdown" id="notificationDropdown">
+              <i class="bi bi-bell-fill"></i>
+              <span class="badge bg-danger rounded-pill position-absolute top-0 start-100 translate-middle" id="notificationBadge" style="display: none; font-size: 0.7rem;">0</span>
+            </a>
+            <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="notificationDropdown" style="width: 350px; max-height: 400px; overflow-y: auto;">
+              <li class="dropdown-header d-flex justify-content-between align-items-center">
+                <span><strong>Notifications</strong></span>
+                <button class="btn btn-sm btn-link text-white p-0" id="markAllRead" style="display: none;">Mark all as read</button>
+              </li>
+              <li><hr class="dropdown-divider"></li>
+              <li id="notificationList">
+                <div class="text-center p-3 text-white-50">
+                  <i class="bi bi-bell-slash"></i> No notifications
+                </div>
+              </li>
+            </ul>
+          </li>
+          
           <li class="nav-item dropdown">
             <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown">
               <i class="bi bi-person-circle"></i>Profile
@@ -184,5 +204,156 @@
 </footer>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<!-- jQuery -->
+<script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+
+<!-- Notification System JavaScript -->
+<script>
+$(document).ready(function() {
+    // Function to fetch and display notifications
+    function fetchNotifications() {
+        $.ajax({
+            url: '<?= base_url('notifications') ?>',
+            type: 'GET',
+            dataType: 'json',
+            success: function(response) {
+                if (response.success) {
+                    // Update badge count
+                    const count = response.unread_count;
+                    if (count > 0) {
+                        $('#notificationBadge').text(count).show();
+                        $('#markAllRead').show();
+                    } else {
+                        $('#notificationBadge').hide();
+                        $('#markAllRead').hide();
+                    }
+
+                    // Update notification list
+                    const notificationList = $('#notificationList');
+                    notificationList.empty();
+
+                    if (response.notifications && response.notifications.length > 0) {
+                        response.notifications.forEach(function(notification) {
+                            const isRead = notification.is_read == 1;
+                            const alertClass = isRead ? 'alert-secondary' : 'alert-info';
+                            const readBadge = isRead ? '<span class="badge bg-secondary">Read</span>' : '';
+                            
+                            const notificationItem = `
+                                <li class="px-3 py-2 notification-item" data-id="${notification.id}">
+                                    <div class="alert ${alertClass} mb-2 position-relative" style="font-size: 0.9rem;">
+                                        <div class="d-flex justify-content-between align-items-start">
+                                            <div class="flex-grow-1">
+                                                <p class="mb-1">${notification.message}</p>
+                                                <small class="text-muted">
+                                                    <i class="bi bi-clock"></i> ${formatDateTime(notification.created_at)}
+                                                </small>
+                                                ${readBadge}
+                                            </div>
+                                        </div>
+                                        ${!isRead ? `
+                                        <button class="btn btn-sm btn-success mt-2 mark-read-btn" data-id="${notification.id}">
+                                            <i class="bi bi-check-circle"></i> Mark as Read
+                                        </button>
+                                        ` : ''}
+                                    </div>
+                                </li>
+                            `;
+                            notificationList.append(notificationItem);
+                        });
+                    } else {
+                        notificationList.html(`
+                            <div class="text-center p-3 text-white-50">
+                                <i class="bi bi-bell-slash"></i> No notifications
+                            </div>
+                        `);
+                    }
+                }
+            },
+            error: function(xhr, status, error) {
+                console.error('Error fetching notifications:', error);
+            }
+        });
+    }
+
+    // Function to format datetime
+    function formatDateTime(datetime) {
+        if (!datetime) return '';
+        const date = new Date(datetime);
+        const now = new Date();
+        const diff = Math.floor((now - date) / 1000); // difference in seconds
+
+        if (diff < 60) return 'Just now';
+        if (diff < 3600) return Math.floor(diff / 60) + ' minutes ago';
+        if (diff < 86400) return Math.floor(diff / 3600) + ' hours ago';
+        if (diff < 604800) return Math.floor(diff / 86400) + ' days ago';
+        
+        return date.toLocaleDateString() + ' ' + date.toLocaleTimeString();
+    }
+
+    // Mark single notification as read
+    $(document).on('click', '.mark-read-btn', function(e) {
+        e.preventDefault();
+        const notificationId = $(this).data('id');
+        
+        $.ajax({
+            url: '<?= base_url('notifications/mark_read') ?>/' + notificationId,
+            type: 'POST',
+            dataType: 'json',
+            data: {
+                '<?= csrf_token() ?>': '<?= csrf_hash() ?>'
+            },
+            success: function(response) {
+                if (response.success) {
+                    // Remove the notification from the list or refresh
+                    fetchNotifications();
+                    console.log('Notification marked as read');
+                } else {
+                    console.error('Failed to mark notification as read');
+                }
+            },
+            error: function(xhr, status, error) {
+                console.error('Error marking notification as read:', error);
+            }
+        });
+    });
+
+    // Mark all notifications as read
+    $('#markAllRead').on('click', function(e) {
+        e.preventDefault();
+        
+        if (!confirm('Mark all notifications as read?')) {
+            return;
+        }
+        
+        $.ajax({
+            url: '<?= base_url('notifications/mark_all_read') ?>',
+            type: 'POST',
+            dataType: 'json',
+            data: {
+                '<?= csrf_token() ?>': '<?= csrf_hash() ?>'
+            },
+            success: function(response) {
+                if (response.success) {
+                    fetchNotifications();
+                    console.log('All notifications marked as read');
+                } else {
+                    console.error('Failed to mark all notifications as read');
+                }
+            },
+            error: function(xhr, status, error) {
+                console.error('Error marking all notifications as read:', error);
+            }
+        });
+    });
+
+    // Fetch notifications on page load
+    <?php if (session()->get('isLoggedIn')): ?>
+    fetchNotifications();
+    
+    // Auto-refresh notifications every 60 seconds
+    setInterval(fetchNotifications, 60000);
+    <?php endif; ?>
+});
+</script>
 </body>
 </html>

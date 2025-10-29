@@ -3,6 +3,8 @@
 namespace App\Controllers;
 
 use App\Models\EnrollmentModel;
+use App\Models\CourseModel;
+use App\Models\NotificationModel;
 use CodeIgniter\Controller;
 
 class Course extends BaseController
@@ -29,12 +31,23 @@ class Course extends BaseController
         }
 
         $enrollmentModel = new EnrollmentModel();
+        $courseModel = new CourseModel();
+        $notificationModel = new NotificationModel();
 
         // ✅ Check if already enrolled
         if ($enrollmentModel->isAlreadyEnrolled($user_id, $course_id)) {
             return $this->response->setJSON([
                 'status' => 'error',
                 'message' => 'You are already enrolled in this course.'
+            ]);
+        }
+
+        // ✅ Get course details for notification message
+        $course = $courseModel->find($course_id);
+        if (!$course) {
+            return $this->response->setJSON([
+                'status' => 'error',
+                'message' => 'Course not found.'
             ]);
         }
 
@@ -47,6 +60,10 @@ class Course extends BaseController
 
         try {
             if ($enrollmentModel->insert($data)) {
+                // ✅ Create notification for the student
+                $notificationMessage = "You have been successfully enrolled in " . $course['title'];
+                $notificationModel->createNotification($user_id, $notificationMessage);
+                
                 return $this->response->setJSON([
                     'status' => 'success',
                     'message' => 'Enrollment successful!'

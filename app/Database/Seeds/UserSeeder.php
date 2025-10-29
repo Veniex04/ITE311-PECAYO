@@ -16,19 +16,22 @@ class UserSeeder extends Seeder
                 'name'     => 'Admin User',
                 'email'    => 'admin@example.com',
                 'password' => password_hash('admin123', PASSWORD_DEFAULT), // ✅ hashed password
-                'role'     => 'admin'
+                'role'     => 'admin',
+                'status'   => 'active'
             ],
             [
                 'name'     => 'Teacher User',
                 'email'    => 'teacher@example.com',
                 'password' => password_hash('teacher123', PASSWORD_DEFAULT), // ✅ hashed password
-                'role'     => 'teacher'
+                'role'     => 'teacher',
+                'status'   => 'active'
             ],
             [
                 'name'     => 'Student User',
                 'email'    => 'student@example.com',
                 'password' => password_hash('student123', PASSWORD_DEFAULT), // ✅ hashed password
-                'role'     => 'student'
+                'role'     => 'student',
+                'status'   => 'active'
             ],
         ];
 

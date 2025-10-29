@@ -41,7 +41,8 @@ abstract class BaseController extends Controller
      * Be sure to declare properties for any property fetch you initialized.
      * The creation of dynamic property is deprecated in PHP 8.2.
      */
-    // protected $session;
+    protected $session;
+    protected $notificationCount = 0;
 
     /**
      * @return void
@@ -52,7 +53,36 @@ abstract class BaseController extends Controller
         parent::initController($request, $response, $logger);
 
         // Preload any models, libraries, etc, here.
-
-        // E.g.: $this->session = service('session');
+        $this->session = service('session');
+        
+        // Load notification count for logged-in users
+        $this->loadNotificationCount();
     }
+
+    /**
+     * Load unread notification count for the logged-in user
+     * 
+     * @return void
+     */
+    protected function loadNotificationCount()
+    {
+        // Check if user is logged in
+        if ($this->session->has('user_id')) {
+            $notificationModel = new \App\Models\NotificationModel();
+            $userId = $this->session->get('user_id');
+            
+            // Get unread notification count
+            $this->notificationCount = $notificationModel->getUnreadCount($userId);
+            
+            // Make it available to all views
+            $this->data['notificationCount'] = $this->notificationCount;
+        }
+    }
+
+    /**
+     * Helper method to pass data to views
+     * 
+     * @var array
+     */
+    protected $data = [];
 }

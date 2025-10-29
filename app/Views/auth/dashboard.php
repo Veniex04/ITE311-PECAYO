@@ -48,6 +48,14 @@
             text-decoration: none;
         }
 
+        /* Notification Badge Styling */
+        #notificationBadge {
+            font-size: 0.65rem;
+            padding: 0.25em 0.5em;
+            top: -5px;
+            right: -10px;
+        }
+
         .content-wrapper {
             max-width: 1100px;
             margin: 0 auto;
@@ -146,6 +154,26 @@
     <div class="container d-flex align-items-center justify-content-between">
         <a href="<?= site_url() ?>" class="brand">LMS</a>
         <div class="d-flex align-items-center gap-3">
+            <!-- Notifications Dropdown -->
+            <div class="dropdown">
+                <a href="#" class="text-white text-decoration-none position-relative" id="notificationDropdown" data-bs-toggle="dropdown" aria-expanded="false">
+                    <i class="bi bi-bell-fill"></i>
+                    <span class="badge bg-danger rounded-pill position-absolute top-0 start-100 translate-middle" id="notificationBadge" style="display: none; font-size: 0.7rem;">0</span>
+                </a>
+                <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="notificationDropdown" style="width: 350px; max-height: 400px; overflow-y: auto;">
+                    <li class="dropdown-header d-flex justify-content-between align-items-center">
+                        <span><strong>Notifications</strong></span>
+                        <button class="btn btn-sm btn-link text-primary p-0" id="markAllRead" style="display: none;">Mark all as read</button>
+                    </li>
+                    <li><hr class="dropdown-divider"></li>
+                    <li id="notificationList">
+                        <div class="text-center p-3 text-muted">
+                            <i class="bi bi-bell-slash"></i> No notifications
+                        </div>
+                    </li>
+                </ul>
+            </div>
+            
             <a href="<?= site_url('profile') ?>" class="text-white text-decoration-none"><i class="bi bi-person-circle"></i> Profile</a>
             <a href="<?= site_url('logout') ?>" class="text-white text-decoration-none"><i class="bi bi-box-arrow-right"></i> Logout</a>
         </div>
@@ -246,6 +274,51 @@
         <!-- Main panels -->
         <div class="row mt-4">
             <?php if ($displayRole === 'admin'): ?>
+                <!-- Admin Course Management -->
+                <div class="col-12 mb-3">
+                    <div class="card p-3">
+                        <div class="d-flex align-items-center justify-content-between mb-3">
+                            <h5 class="mb-0"><i class="bi bi-folder2-open"></i> Course Materials Management</h5>
+                            <a href="<?= site_url('admin/course-management') ?>" class="btn btn-gradient">
+                                <i class="bi bi-gear"></i> Manage Course Materials
+                            </a>
+                        </div>
+                        <p class="text-muted mb-3">Upload and manage course materials for all courses. Students can view and download materials from their enrolled courses.</p>
+                        
+                        <?php if (!empty($courses)): ?>
+                            <div class="row">
+                                <?php foreach (array_slice($courses, 0, 3) as $course): ?>
+                                    <div class="col-md-4 mb-2">
+                                        <div class="d-flex align-items-center justify-content-between p-2 bg-light rounded">
+                                            <div>
+                                                <div class="fw-semibold"><?= esc($course['title']) ?></div>
+                                                <small class="text-muted">
+                                                    <?php 
+                                                    $materialsCount = 0;
+                                                    if (isset($course['materials_count'])) {
+                                                        $materialsCount = $course['materials_count'];
+                                                    }
+                                                    echo $materialsCount . ' materials';
+                                                    ?>
+                                                </small>
+                                            </div>
+                                            <a href="<?= site_url('materials/upload/' . $course['id']) ?>" 
+                                               class="btn btn-sm btn-outline-primary">
+                                                <i class="bi bi-upload"></i>
+                                            </a>
+                                        </div>
+                                    </div>
+                                <?php endforeach; ?>
+                            </div>
+                        <?php else: ?>
+                            <div class="text-center py-3">
+                                <i class="bi bi-folder-x text-muted" style="font-size: 2rem;"></i>
+                                <p class="text-muted mt-2">No courses available</p>
+                            </div>
+                        <?php endif; ?>
+                    </div>
+                </div>
+
                 <!-- Admin System Overview -->
                 <div class="col-12 mb-3">
                     <div class="card p-3">
@@ -362,8 +435,23 @@
                             <?php if (!empty($enrolledCourses)): ?>
                                 <?php foreach ($enrolledCourses as $course): ?>
                                     <li class="list-group-item d-flex justify-content-between align-items-center">
-                                        <?= esc($course['title'] ?? $course['name'] ?? 'Unknown Course') ?>
-                                        <small class="text-muted"><?= isset($course['enrollment_date']) ? date('M d, Y', strtotime($course['enrollment_date'])) : '' ?></small>
+                                        <div class="flex-grow-1">
+                                            <div class="fw-semibold"><?= esc($course['title'] ?? $course['name'] ?? 'Unknown Course') ?></div>
+                                            <small class="text-muted">
+                                                Enrolled <?= isset($course['enrolled_at']) ? date('M d, Y', strtotime($course['enrolled_at'])) : '' ?>
+                                                <?php if (isset($course['materials_count'])): ?>
+                                                    • <?= $course['materials_count'] ?> material<?= $course['materials_count'] !== 1 ? 's' : '' ?>
+                                                <?php endif; ?>
+                                            </small>
+                                        </div>
+                                        <div class="d-flex gap-2">
+                                            <a href="<?= site_url('materials/list/' . $course['id']) ?>" 
+                                               class="btn btn-sm btn-outline-primary"
+                                               title="View Materials">
+                                                <i class="bi bi-folder2-open"></i>
+                                                Materials
+                                            </a>
+                                        </div>
                                     </li>
                                 <?php endforeach; ?>
                             <?php else: ?>
@@ -489,6 +577,154 @@ $(function(){
             showBootstrapAlert('danger', 'Error', 'Server error. Please try again.');
         });
     });
+
+    // ==================== NOTIFICATION SYSTEM ====================
+    
+    // Function to fetch and display notifications
+    function fetchNotifications() {
+        $.ajax({
+            url: '<?= base_url('notifications') ?>',
+            type: 'GET',
+            dataType: 'json',
+            success: function(response) {
+                if (response.success) {
+                    // Update badge count
+                    const count = response.unread_count;
+                    if (count > 0) {
+                        $('#notificationBadge').text(count).show();
+                        $('#markAllRead').show();
+                    } else {
+                        $('#notificationBadge').hide();
+                        $('#markAllRead').hide();
+                    }
+
+                    // Update notification list
+                    const notificationList = $('#notificationList');
+                    notificationList.empty();
+
+                    if (response.notifications && response.notifications.length > 0) {
+                        response.notifications.forEach(function(notification) {
+                            const isRead = notification.is_read == 1;
+                            const alertClass = isRead ? 'alert-secondary' : 'alert-info';
+                            const readBadge = isRead ? '<span class="badge bg-secondary">Read</span>' : '';
+                            
+                            const notificationItem = `
+                                <li class="px-3 py-2 notification-item" data-id="${notification.id}">
+                                    <div class="alert ${alertClass} mb-2 position-relative" style="font-size: 0.9rem;">
+                                        <div class="d-flex justify-content-between align-items-start">
+                                            <div class="flex-grow-1">
+                                                <p class="mb-1">${escapeHtml(notification.message)}</p>
+                                                <small class="text-muted">
+                                                    <i class="bi bi-clock"></i> ${formatDateTime(notification.created_at)}
+                                                </small>
+                                                ${readBadge}
+                                            </div>
+                                        </div>
+                                        ${!isRead ? `
+                                        <button class="btn btn-sm btn-success mt-2 mark-read-btn" data-id="${notification.id}">
+                                            <i class="bi bi-check-circle"></i> Mark as Read
+                                        </button>
+                                        ` : ''}
+                                    </div>
+                                </li>
+                            `;
+                            notificationList.append(notificationItem);
+                        });
+                    } else {
+                        notificationList.html(`
+                            <div class="text-center p-3 text-muted">
+                                <i class="bi bi-bell-slash"></i> No notifications
+                            </div>
+                        `);
+                    }
+                }
+            },
+            error: function(xhr, status, error) {
+                console.error('Error fetching notifications:', error);
+            }
+        });
+    }
+
+    // Function to format datetime
+    function formatDateTime(datetime) {
+        if (!datetime) return '';
+        const date = new Date(datetime);
+        const now = new Date();
+        const diff = Math.floor((now - date) / 1000); // difference in seconds
+
+        if (diff < 60) return 'Just now';
+        if (diff < 3600) return Math.floor(diff / 60) + ' minutes ago';
+        if (diff < 86400) return Math.floor(diff / 3600) + ' hours ago';
+        if (diff < 604800) return Math.floor(diff / 86400) + ' days ago';
+        
+        return date.toLocaleDateString() + ' ' + date.toLocaleTimeString();
+    }
+
+    // Mark single notification as read
+    $(document).on('click', '.mark-read-btn', function(e) {
+        e.preventDefault();
+        const notificationId = $(this).data('id');
+        
+        $.ajax({
+            url: '<?= base_url('notifications/mark_read') ?>/' + notificationId,
+            type: 'POST',
+            dataType: 'json',
+            data: {
+                '<?= csrf_token() ?>': '<?= csrf_hash() ?>'
+            },
+            success: function(response) {
+                if (response.success) {
+                    // Refresh notifications
+                    fetchNotifications();
+                    showBootstrapAlert('success', 'Success', 'Notification marked as read!');
+                } else {
+                    showBootstrapAlert('danger', 'Error', 'Failed to mark notification as read');
+                }
+            },
+            error: function(xhr, status, error) {
+                console.error('Error marking notification as read:', error);
+                showBootstrapAlert('danger', 'Error', 'Failed to mark notification as read');
+            }
+        });
+    });
+
+    // Mark all notifications as read
+    $('#markAllRead').on('click', function(e) {
+        e.preventDefault();
+        
+        if (!confirm('Mark all notifications as read?')) {
+            return;
+        }
+        
+        $.ajax({
+            url: '<?= base_url('notifications/mark_all_read') ?>',
+            type: 'POST',
+            dataType: 'json',
+            data: {
+                '<?= csrf_token() ?>': '<?= csrf_hash() ?>'
+            },
+            success: function(response) {
+                if (response.success) {
+                    fetchNotifications();
+                    showBootstrapAlert('success', 'Success', 'All notifications marked as read!');
+                } else {
+                    showBootstrapAlert('danger', 'Error', 'Failed to mark all notifications as read');
+                }
+            },
+            error: function(xhr, status, error) {
+                console.error('Error marking all notifications as read:', error);
+                showBootstrapAlert('danger', 'Error', 'Failed to mark all notifications as read');
+            }
+        });
+    });
+
+    // Fetch notifications on page load
+    fetchNotifications();
+    
+    // Auto-refresh notifications every 60 seconds
+    setInterval(fetchNotifications, 60000);
+    
+    // ==================== END NOTIFICATION SYSTEM ====================
 });
 
 // Utility: show bootstrap alert inside content wrapper
