@@ -298,4 +298,277 @@ class Auth extends BaseController
 
         return view('admin/course_management', $data);
     }
+
+    /**
+     * Return single user data (AJAX) for admin edit
+     */
+    public function getUser($id = null)
+    {
+        $session = session();
+        if (!$session->get('logged_in')) {
+            return $this->response->setStatusCode(403)->setJSON(['status' => 'error', 'message' => 'Please login first.']);
+        }
+
+        if (strtolower($session->get('user_role')) !== 'admin') {
+            return $this->response->setStatusCode(403)->setJSON(['status' => 'error', 'message' => 'Access denied.']);
+        }
+
+        if (empty($id)) {
+            return $this->response->setJSON(['status' => 'error', 'message' => 'Invalid user id.']);
+        }
+
+        $userModel = new UserModel();
+        $user = $userModel->find($id);
+
+        if (!$user) {
+            return $this->response->setStatusCode(404)->setJSON(['status' => 'error', 'message' => 'User not found.']);
+        }
+
+        // don't expose password
+        unset($user['password']);
+
+        return $this->response->setJSON(['status' => 'success', 'data' => $user]);
+    }
+
+    /**
+     * Update user (AJAX POST) by admin
+     */
+    public function updateUser()
+    {
+        $session = session();
+        if (!$session->get('logged_in')) {
+            return $this->response->setJSON(['success' => false, 'message' => 'Please login first.']);
+        }
+
+        if (strtolower($session->get('user_role')) !== 'admin') {
+            return $this->response->setJSON(['success' => false, 'message' => 'Access denied.']);
+        }
+
+        $id = $this->request->getPost('id');
+        $name = $this->request->getPost('name');
+        $email = $this->request->getPost('email');
+            $role = strtolower($this->request->getPost('role'));
+        $status = $this->request->getPost('status') ?? 'active';
+
+        // For Edit action: role changes are limited to teacher or student
+        if (empty($id) || empty($name) || empty($email) || !in_array($role, ['teacher', 'student'])) {
+            return $this->response->setJSON(['success' => false, 'message' => 'Missing or invalid fields.']);
+        }
+
+        $userModel = new UserModel();
+        $existing = $userModel->find($id);
+        if (!$existing) {
+            return $this->response->setJSON(['success' => false, 'message' => 'User not found.']);
+        }
+
+        // Check if email is changing and unique
+        if ($existing['email'] !== $email) {
+            $other = $userModel->where('email', $email)->first();
+            if ($other) {
+                return $this->response->setJSON(['success' => false, 'message' => 'Email already in use by another account.']);
+            }
+        }
+
+        $data = [
+            'name' => $name,
+            'email' => $email,
+            'role' => $role,
+            'status' => $status
+        ];
+
+        // Only update password if provided
+        $password = $this->request->getPost('password');
+        if (!empty($password)) {
+            $data['password'] = $password;
+        }
+
+        $result = $userModel->updateUser($id, $data);
+        if ($result) {
+            $user = $userModel->find($id);
+            unset($user['password']); // Don't send password back
+            return $this->response->setJSON([
+                'success' => true, 
+                'message' => 'User updated successfully',
+                'user' => $user
+            ]);
+        }
+
+        return $this->response->setJSON([
+            'success' => false, 
+            'message' => 'Failed to update user',
+            'errors' => $userModel->errors()
+        ]);
+    }
+
+    /**
+     * Delete user (AJAX POST) by admin
+     */
+    public function deleteUser()
+    {
+        $session = session();
+        if (!$session->get('logged_in')) {
+            return $this->response->setJSON(['success' => false, 'message' => 'Please login first.']);
+        }
+
+        if (strtolower($session->get('user_role')) !== 'admin') {
+            return $this->response->setJSON(['success' => false, 'message' => 'Access denied.']);
+        }
+
+        $id = $this->request->getPost('id');
+        if (empty($id)) {
+            return $this->response->setJSON(['success' => false, 'message' => 'Invalid user id.']);
+        }
+
+        // Prevent admin from deleting self
+        if ($session->get('user_id') == $id) {
+            return $this->response->setJSON(['success' => false, 'message' => 'You cannot delete your own account.']);
+        }
+
+        $userModel = new UserModel();
+        $user = $userModel->find($id);
+        if (!$user) {
+            return $this->response->setJSON(['success' => false, 'message' => 'User not found.']);
+        }
+
+        $deleted = $userModel->deleteUser($id);
+        if ($deleted) {
+            return $this->response->setJSON(['success' => true, 'message' => 'User deleted successfully.']);
+        }
+
+        return $this->response->setJSON(['success' => false, 'message' => 'Failed to delete user.']);
+    }
+
+    /**
+     * Toggle user status (AJAX POST) by admin
+     */
+    public function toggleUserStatus()
+    {
+        $session = session();
+        if (!$session->get('logged_in')) {
+            return $this->response->setJSON(['success' => false, 'message' => 'Please login first.']);
+        }
+
+        if (strtolower($session->get('user_role')) !== 'admin') {
+            return $this->response->setJSON(['success' => false, 'message' => 'Access denied.']);
+        }
+
+        if (!$this->request->isAJAX()) {
+            return $this->response->setJSON(['success' => false, 'message' => 'Invalid request']);
+        }
+
+        $userModel = new UserModel();
+        $id = $this->request->getPost('id');
+        $currentStatus = $this->request->getPost('status');
+        
+        // Prevent deactivating yourself
+        if ($id == $session->get('user_id')) {
+            return $this->response->setJSON([
+                'success' => false, 
+                'message' => 'You cannot deactivate your own account'
+            ]);
+        }
+
+        $result = $userModel->toggleUserStatus($id, $currentStatus);
+        
+        if ($result) {
+            $newStatus = $currentStatus === 'active' ? 'inactive' : 'active';
+            return $this->response->setJSON([
+                'success' => true, 
+                'message' => 'User status updated successfully',
+                'newStatus' => $newStatus,
+                'statusText' => ucfirst($newStatus)
+            ]);
+        }
+
+        return $this->response->setJSON([
+            'success' => false, 
+            'message' => 'Failed to update user status',
+            'errors' => $userModel->errors()
+        ]);
+    }
+
+    /**
+     * Create new user (AJAX POST) by admin
+     */
+    public function createUser()
+    {
+        $session = session();
+        if (!$session->get('logged_in')) {
+            return $this->response->setJSON(['success' => false, 'message' => 'Please login first.']);
+        }
+
+        if (strtolower($session->get('user_role')) !== 'admin') {
+            return $this->response->setJSON(['success' => false, 'message' => 'Access denied.']);
+        }
+
+        // Get form data
+        $name = trim($this->request->getPost('name'));
+        $email = trim($this->request->getPost('email'));
+        $password = $this->request->getPost('password');
+        $role = strtolower(trim($this->request->getPost('role')));
+        $status = 'active'; // Default status
+
+        // Basic validation
+        if (empty($name) || empty($email) || empty($password) || empty($role)) {
+            return $this->response->setJSON([
+                'success' => false,
+                'message' => 'All fields are required.'
+            ]);
+        }
+
+        // Validate role
+        if (!in_array($role, ['admin', 'teacher', 'student'])) {
+            return $this->response->setJSON([
+                'success' => false,
+                'message' => 'Invalid user role.'
+            ]);
+        }
+
+        $userModel = new UserModel();
+
+        // Check if email already exists
+        if ($userModel->where('email', $email)->countAllResults() > 0) {
+            return $this->response->setJSON([
+                'success' => false,
+                'message' => 'Email already exists.'
+            ]);
+        }
+
+        // Prepare user data
+        $userData = [
+            'name' => $name,
+            'email' => $email,
+            'password' => $password, // The model will handle password hashing
+            'role' => $role,
+            'status' => $status
+        ];
+
+        // Save to database
+        try {
+            $userId = $userModel->createAccount($userData);
+            
+            if ($userId) {
+                // Get the created user data (without password)
+                $user = $userModel->find($userId);
+                unset($user['password']);
+                
+                return $this->response->setJSON([
+                    'success' => true,
+                    'message' => 'User created successfully.',
+                    'user' => $user
+                ]);
+            } else {
+                return $this->response->setJSON([
+                    'success' => false,
+                    'message' => 'Failed to create user.',
+                    'errors' => $userModel->errors()
+                ]);
+            }
+        } catch (\Exception $e) {
+            return $this->response->setJSON([
+                'success' => false,
+                'message' => 'An error occurred: ' . $e->getMessage()
+            ]);
+        }
+    }
 }

@@ -33,6 +33,14 @@ $routes->get('dashboard', 'Auth::dashboard');
 $routes->post('/course/enroll', 'Course::enroll');
 $routes->match(['GET', 'POST'], 'dashboard', 'Auth::dashboard');
 
+// -----------------------------
+// Admin: User management routes
+// -----------------------------
+$routes->get('auth/getUser/(:num)', 'Auth::getUser/$1');
+$routes->post('auth/updateUser', 'Auth::updateUser');
+$routes->post('auth/deleteUser/(:num)', 'Auth::deleteUser/$1');
+$routes->post('auth/createUser', 'Auth::createUser');
+
 // ✅ Materials routes
 $routes->match(['GET', 'POST'], 'materials/upload/(:num)', 'Materials::upload/$1');
 $routes->get('materials/delete/(:num)', 'Materials::delete/$1');

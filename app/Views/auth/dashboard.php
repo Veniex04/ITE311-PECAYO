@@ -323,8 +323,11 @@
                 <div class="col-12 mb-3">
                     <div class="card p-3">
                         <div class="d-flex align-items-center justify-content-between mb-2">
-                            <h5 class="mb-0">System Overview</h5>
-                            <small class="text-muted">Manage users and courses</small>
+                            <h5 class="mb-0">Manage Users</h5>
+                            <div class="d-flex align-items-center gap-2">
+                                <small class="text-muted"></small>
+                                <button class="btn btn-sm btn-primary" id="openCreateUserBtn"><i class="bi bi-plus-circle"></i> Add User</button>
+                            </div>
                         </div>
 
                         <?php if (!empty($users)): ?>
@@ -335,7 +338,7 @@
                                             <th>Name</th>
                                             <th>Email</th>
                                             <th>Current Role</th>
-                                            <th>Change Role</th>
+                                            <th>Actions</th>
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -344,21 +347,63 @@
                                                 <td><?= esc($u['name']) ?></td>
                                                 <td><?= esc($u['email']) ?></td>
                                                 <td><strong><?= ucfirst(esc($u['role'])) ?></strong></td>
-                                                <td>
-                                                    <?php if (session()->get('user_id') != $u['id']): ?>
-                                                        <select class="form-select form-select-sm role-select" data-user-id="<?= $u['id'] ?>">
-                                                            <option value="teacher" <?= $u['role'] === 'teacher' ? 'selected' : '' ?>>Teacher</option>
-                                                            <option value="student" <?= $u['role'] === 'student' ? 'selected' : '' ?>>Student</option>
-                                                        </select>
-                                                    <?php else: ?>
-                                                        <em class="text-muted">You</em>
-                                                    <?php endif; ?>
-                                                </td>
+                                                    <td>
+                                                        <div class="d-flex gap-2">
+                                                            <button class="btn btn-sm btn-outline-secondary edit-user-btn" data-user-id="<?= $u['id'] ?>">
+                                                                <i class="bi bi-pencil"></i> Edit
+                                                            </button>
+                                                            <?php if (session()->get('user_id') != $u['id']): ?>
+                                                                <button class="btn btn-sm btn-outline-danger delete-user-btn" data-user-id="<?= $u['id'] ?>">
+                                                                    <i class="bi bi-trash"></i> Delete
+                                                                </button>
+                                                            <?php endif; ?>
+                                                        </div>
+                                                    </td>
                                             </tr>
                                         <?php endforeach; ?>
                                     </tbody>
                                 </table>
                             </div>
+                                                                <!-- Create User Modal -->
+                                                                <div class="modal fade" id="createUserModal" tabindex="-1" aria-labelledby="createUserModalLabel" aria-hidden="true">
+                                                                    <div class="modal-dialog modal-dialog-centered">
+                                                                        <div class="modal-content">
+                                                                            <div class="modal-header">
+                                                                                <h5 class="modal-title" id="createUserModalLabel">Add New User</h5>
+                                                                                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                                                                            </div>
+                                                                            <div class="modal-body">
+                                                                                <form id="createUserForm" action="<?= site_url('auth/createUser') ?>" method="post">
+                                                                                    <?= csrf_field() ?>
+                                                                                    <div class="mb-3">
+                                                                                        <label class="form-label">Name</label>
+                                                                                        <input type="text" class="form-control" id="createUserName" name="name" required>
+                                                                                    </div>
+                                                                                    <div class="mb-3">
+                                                                                        <label class="form-label">Email</label>
+                                                                                        <input type="email" class="form-control" id="createUserEmail" name="email" required>
+                                                                                    </div>
+                                                                                    <div class="mb-3">
+                                                                                        <label class="form-label">Role</label>
+                                                                                        <select class="form-select" id="createUserRole" name="role">
+                                                                                            <option value="admin">Admin</option>
+                                                                                            <option value="teacher">Teacher</option>
+                                                                                            <option value="student" selected>Student</option>
+                                                                                        </select>
+                                                                                    </div>
+                                                                                    <div class="mb-3">
+                                                                                        <label class="form-label">Password</label>
+                                                                                        <input type="password" class="form-control" id="createUserPassword" name="password" required>
+                                                                                    </div>
+                                                                                </form>
+                                                                            </div>
+                                                                            <div class="modal-footer">
+                                                                                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                                                                                <button type="submit" form="createUserForm" class="btn btn-primary" id="saveCreateUserBtn">Create User</button>
+                                                                            </div>
+                                                                        </div>
+                                                                    </div>
+                                                                </div>
                         <?php else: ?>
                             <p class="text-muted mb-0">No users found.</p>
                         <?php endif; ?>
@@ -509,6 +554,47 @@
 <!-- Toast Container -->
 <div class="toast-container position-fixed top-0 end-0 p-3" style="z-index: 1200;"></div>
 
+<!-- Edit User Modal -->
+<div class="modal fade" id="editUserModal" tabindex="-1" aria-labelledby="editUserModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="editUserModalLabel">Edit User</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <form id="editUserForm" action="<?= site_url('auth/updateUser') ?>" method="post">
+                    <?= csrf_field() ?>
+                    <input type="hidden" name="id" id="editUserId">
+                    <div class="mb-3">
+                        <label class="form-label">Name</label>
+                        <input type="text" class="form-control" id="editUserName" name="name" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Email</label>
+                        <input type="email" class="form-control" id="editUserEmail" name="email" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Role</label>
+                        <select class="form-select" id="editUserRole" name="role">
+                            <option value="teacher">Teacher</option>
+                            <option value="student">Student</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Password (leave blank to keep current)</label>
+                        <input type="password" class="form-control" id="editUserPassword" name="password">
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" form="editUserForm" class="btn btn-primary" id="saveEditUserBtn">Save changes</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- Bootstrap JS -->
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 
@@ -550,31 +636,231 @@ $(function(){
         });
     });
 
-    // Role change (Admin)
-    $(document).on('change', '.role-select', function(){
-        const $sel = $(this);
-        const userId = $sel.data('user-id');
-        const newRole = $sel.val();
-        const $row = $sel.closest('tr');
+    // (Role change via Actions handled in Edit modal)
+
+    // Admin: Edit User (open modal)
+    $(document).on('click', '.edit-user-btn', function(e){
+        e.preventDefault();
+        const $btn = $(this);
+        const id = $btn.data('user-id');
+        if (!id) return;
+
+        // Show loading state
+        $btn.prop('disabled', true).html('<i class="bi bi-hourglass-split"></i> Loading...');
 
         $.ajax({
-            url: "<?= base_url('dashboard') ?>",
-            method: "POST",
-            data: {
-                id: userId,
-                role: newRole,
-                <?= csrf_token() ?>: "<?= csrf_hash() ?>"
-            },
-            dataType: "json"
+            url: '<?= site_url('auth/getUser') ?>/' + id,
+            type: 'GET',
+            dataType: 'json'
         }).done(function(res){
-            if (res.status === 'success' || res.status === true) {
-                $row.find('td:nth-child(3)').html('<strong>' + capitalize(newRole) + '</strong>');
-                showBootstrapAlert('success', 'Updated', 'Role updated successfully.');
+            if (res.status === 'success' || res.success === true) {
+                const user = res.data || res.user;
+                if (user) {
+                    // Populate the form
+                    $('#editUserId').val(user.id);
+                    $('#editUserName').val(user.name);
+                    $('#editUserEmail').val(user.email);
+                    $('#editUserRole').val(user.role);
+                    $('#editUserPassword').val(''); // Clear password field for security
+                    
+                    // Show the modal
+                    const editModal = new bootstrap.Modal(document.getElementById('editUserModal'));
+                    editModal.show();
+                } else {
+                    showBootstrapAlert('warning', 'Warning', 'User data not found');
+                }
             } else {
-                showBootstrapAlert('danger', 'Error', res.message || 'Failed to update role.');
+                showBootstrapAlert('danger', 'Error', res.message || 'Failed to load user data');
+            }
+        }).fail(function(xhr){
+            const errorMsg = xhr.responseJSON?.message || 'Server error while loading user data';
+            showBootstrapAlert('danger', 'Error', errorMsg);
+        }).always(function(){
+            $btn.prop('disabled', false).html('<i class="bi bi-pencil"></i> Edit');
+        });
+    });
+
+    // Admin: Save user edits
+    $(document).on('click', '#saveEditUserBtn', function(e){
+        e.preventDefault();
+        const $btn = $(this);
+        const $form = $('#editUserForm');
+        
+        // Get form data
+        const formData = new FormData($form[0]);
+        formData.append('<?= csrf_token() ?>', '<?= csrf_hash() ?>');
+        
+        // Remove password if empty
+        if (!formData.get('password')) {
+            formData.delete('password');
+        }
+        
+        console.log('Sending form data:', Object.fromEntries(formData));
+        $btn.prop('disabled', true).html('<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> Saving...');
+
+        $.ajax({
+            url: '<?= site_url('auth/updateUser') ?>',
+            type: 'POST',
+            data: formData,
+            processData: false,
+            contentType: false,
+            dataType: 'json',
+            success: function(response) {
+                console.log('Update response:', response);
+                if (response.status === 'success' || response.success === true) {
+                    const user = response.user || response.data || Object.fromEntries(formData);
+                    const $row = $(`button.edit-user-btn[data-user-id="${user.id}"]`).closest('tr');
+                    
+                    // Update the row with new data
+                    if ($row.length) {
+                        $row.find('td:eq(0)').text(user.name || formData.get('name'));
+                        $row.find('td:eq(1)').text(user.email || formData.get('email'));
+                        $row.find('td:eq(2)').html(`<span class="badge bg-${user.role === 'admin' ? 'danger' : (user.role === 'teacher' ? 'warning' : 'primary')}">${capitalize(user.role || formData.get('role'))}</span>`);
+                    }
+
+                    showBootstrapAlert('success', 'Success', response.message || 'User updated successfully');
+                    
+                    // Close the modal
+                    const modal = bootstrap.Modal.getInstance(document.getElementById('editUserModal'));
+                    if (modal) modal.hide();
+                } else {
+                    showBootstrapAlert('danger', 'Error', response.message || 'Failed to update user');
+                }
+            },
+            error: function(xhr, status, error) {
+                console.error('Update error:', xhr.responseText);
+                let errorMsg = 'Server error while updating user';
+                try {
+                    const response = JSON.parse(xhr.responseText);
+                    errorMsg = response.message || errorMsg;
+                } catch (e) {
+                    errorMsg = xhr.responseText || errorMsg;
+                }
+                showBootstrapAlert('danger', 'Error', errorMsg);
+            },
+            complete: function() {
+                $btn.prop('disabled', false).html('Save changes');
+            }
+        });
+    });
+
+    // Admin: Delete user
+    $(document).on('click', '.delete-user-btn', function(e){
+        e.preventDefault();
+        const $btn = $(this);
+        const id = $btn.data('user-id');
+        
+        if (!id) {
+            console.error('No user ID found for deletion');
+            return;
+        }
+        
+        if (!confirm('Are you sure you want to delete this user? This action cannot be undone.')) {
+            return;
+        }
+
+        // Store the row for removal if successful
+        const $row = $btn.closest('tr');
+        
+        // Show loading state
+        $btn.prop('disabled', true).html('<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> Deleting...');
+        
+        console.log('Deleting user with ID:', id);
+        
+        $.ajax({
+            url: '<?= site_url('auth/deleteUser') ?>',
+            type: 'POST',
+            data: {
+                id: id,
+                '<?= csrf_token() ?>': '<?= csrf_hash() ?>'
+            },
+            dataType: 'json',
+            success: function(response) {
+                console.log('Delete response:', response);
+                if (response.status === 'success' || response.success === true) {
+                    // Remove the row from the table with animation
+                    $row.fadeOut(400, function() {
+                        $(this).remove();
+                        // Check if table is empty
+                        if ($('table tbody tr').length === 0) {
+                            $('table').replaceWith('<div class="alert alert-info">No users found.</div>');
+                        }
+                    });
+                    showBootstrapAlert('success', 'Success', response.message || 'User deleted successfully');
+                } else {
+                    showBootstrapAlert('danger', 'Error', response.message || 'Failed to delete user');
+                    $btn.prop('disabled', false).html('<i class="bi bi-trash"></i> Delete');
+                }
+            },
+            error: function(xhr, status, error) {
+                console.error('Delete error:', xhr.responseText);
+                let errorMsg = 'Server error while deleting user';
+                try {
+                    const response = JSON.parse(xhr.responseText);
+                    errorMsg = response.message || errorMsg;
+                } catch (e) {
+                    errorMsg = xhr.responseText || errorMsg;
+                }
+                showBootstrapAlert('danger', 'Error', errorMsg);
+                $btn.prop('disabled', false).html('<i class="bi bi-trash"></i> Delete');
+            }
+        });
+    });
+
+    // Admin: Open create user modal
+    $('#openCreateUserBtn').on('click', function(){
+        $('#createUserForm')[0].reset();
+        var myModal = new bootstrap.Modal(document.getElementById('createUserModal'));
+        myModal.show();
+    });
+
+    // Admin: Save create user
+    $('#saveCreateUserBtn').on('click', function(e){
+        e.preventDefault();
+        const $btn = $(this);
+        const data = {
+            name: $('#createUserName').val(),
+            email: $('#createUserEmail').val(),
+            role: $('#createUserRole').val(),
+            password: $('#createUserPassword').val(),
+            <?= csrf_token() ?>: "<?= csrf_hash() ?>"
+        };
+
+        $btn.prop('disabled', true).text('Creating...');
+
+        $.ajax({
+            url: '<?= base_url('auth/createUser') ?>',
+            type: 'POST',
+            data: data,
+            dataType: 'json'
+        }).done(function(res){
+            if (res.status === 'success' || res.success === true) {
+                const u = res.data ?? res.user;
+                // append to users table
+                const actions = `<div class="d-flex gap-2">` +
+                    `<button class="btn btn-sm btn-outline-secondary edit-user-btn" data-user-id="${u.id}"><i class="bi bi-pencil"></i> Edit</button>` +
+                    `<button class="btn btn-sm btn-outline-danger delete-user-btn" data-user-id="${u.id}"><i class="bi bi-trash"></i> Delete</button>` +
+                    `</div>`;
+
+                const row = `<tr>` +
+                    `<td>${escapeHtml(u.name)}</td>` +
+                    `<td>${escapeHtml(u.email)}</td>` +
+                    `<td><strong>${capitalize(u.role)}</strong></td>` +
+                    `<td>${actions}</td>` +
+                    `</tr>`;
+
+                $('table.table tbody').first().prepend(row);
+                showBootstrapAlert('success', 'Created', res.message || 'User created');
+                var myModalEl = document.getElementById('createUserModal');
+                var modal = bootstrap.Modal.getInstance(myModalEl);
+                if (modal) modal.hide();
+            } else {
+                showBootstrapAlert('danger', 'Error', res.message || 'Failed to create user.');
             }
         }).fail(function(){
-            showBootstrapAlert('danger', 'Error', 'Server error. Please try again.');
+            showBootstrapAlert('danger', 'Error', 'Server error while creating user.');
+        }).always(function(){
+            $btn.prop('disabled', false).text('Create User');
         });
     });
 
@@ -738,13 +1024,21 @@ function showBootstrapAlert(type, title, message){
     setTimeout(function(){ $('#' + id).alert('close'); }, 4500);
 }
 
-// escape html
-function escapeHtml(text){
-    if (!text) return '';
-    return $('<div/>').text(text).html();
+// Utility function to escape HTML (prevents XSS)
+function escapeHtml(unsafe) {
+    if (typeof unsafe !== 'string') return unsafe;
+    return unsafe
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
 }
 
-function capitalize(s){ return s.charAt(0).toUpperCase() + s.slice(1); }
+// Utility function to capitalize first letter
+function capitalize(s) {
+    return s ? s.charAt(0).toUpperCase() + s.slice(1).toLowerCase() : '';
+}
 </script>
 
 </body>

@@ -67,11 +67,18 @@ class UserModel extends Model
             'status'   => $userData['status'] ?? 'active',
         ];
 
-        if ($this->save($data)) {
-            return $this->getInsertID();
+        // Use insert() to avoid potential model validation collisions
+        // and ensure a straightforward DB insert for admin-created users.
+        try {
+            $insertId = $this->insert($data);
+            if ($insertId) {
+                return (int) $insertId;
+            }
+        } catch (\Throwable $e) {
+            log_message('error', 'createAccount insert error: ' . $e->getMessage());
         }
 
-        return $this->errors();
+        return false;
     }
 
 
@@ -148,5 +155,39 @@ class UserModel extends Model
     {
         $user = $this->findUserByEmail($email);
         return ($user && password_verify($password, $user['password'])) ? $user : false;
+    }
+
+    public function updateUser($id, $data)
+    {
+        try {
+            // If password is being updated, hash it
+            if (isset($data['password']) && !empty($data['password'])) {
+                $data['password'] = password_hash($data['password'], PASSWORD_DEFAULT);
+            } else {
+                // Remove password from data if empty to avoid updating with empty password
+                unset($data['password']);
+            }
+
+            return $this->update($id, $data);
+        } catch (\Exception $e) {
+            log_message('error', 'Error updating user: ' . $e->getMessage());
+            return false;
+        }
+    }
+
+    public function deleteUser($id)
+    {
+        try {
+            return $this->delete($id);
+        } catch (\Exception $e) {
+            log_message('error', 'Error deleting user: ' . $e->getMessage());
+            return false;
+        }
+    }
+
+    public function toggleUserStatus($id, $currentStatus)
+    {
+        $newStatus = ($currentStatus === 'active') ? 'inactive' : 'active';
+        return $this->update($id, ['status' => $newStatus]);
     }
 }
